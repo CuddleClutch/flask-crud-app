@@ -1,15 +1,22 @@
-from flask import Flask, render_template, request, redirect, url_for
+import os
 import sqlite3
 
-app = Flask(__name__)
+from flask import Flask, flash, redirect, render_template, url_for
+from flask_wtf.csrf import CSRFProtect
 
-# Database initialization
+from forms import ItemForm
+
+app = Flask(__name__)
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
+csrf = CSRFProtect(app)
+
+
 def get_db_connection():
     conn = sqlite3.connect('database.db')
     conn.row_factory = sqlite3.Row
     return conn
 
-# Create table if not exists
+
 def init_db():
     conn = get_db_connection()
     conn.execute('''
@@ -22,7 +29,9 @@ def init_db():
     conn.commit()
     conn.close()
 
+
 init_db()
+
 
 @app.route('/')
 def index():
@@ -31,38 +40,43 @@ def index():
     conn.close()
     return render_template('index.html', items=items)
 
+
 @app.route('/add', methods=('GET', 'POST'))
 def add():
-    if request.method == 'POST':
-        name = request.form['name']
-        description = request.form['description']
-        
+    form = ItemForm()
+    if form.validate_on_submit():
         conn = get_db_connection()
         conn.execute('INSERT INTO items (name, description) VALUES (?, ?)',
-                     (name, description))
+                     (form.name.data, form.description.data))
         conn.commit()
         conn.close()
+        flash('Item added successfully.', 'success')
         return redirect(url_for('index'))
-    
-    return render_template('add.html')
+
+    return render_template('add.html', form=form)
+
 
 @app.route('/edit/<int:id>', methods=('GET', 'POST'))
 def edit(id):
     conn = get_db_connection()
     item = conn.execute('SELECT * FROM items WHERE id = ?', (id,)).fetchone()
-    
-    if request.method == 'POST':
-        name = request.form['name']
-        description = request.form['description']
-        
+    if item is None:
+        conn.close()
+        flash('Item not found.', 'error')
+        return redirect(url_for('index'))
+
+    form = ItemForm(data={'name': item['name'], 'description': item['description']})
+    if form.validate_on_submit():
         conn.execute('UPDATE items SET name = ?, description = ? WHERE id = ?',
-                     (name, description, id))
+                     (form.name.data, form.description.data, id))
         conn.commit()
         conn.close()
+        flash('Item updated successfully.', 'success')
         return redirect(url_for('index'))
-    
+
     conn.close()
-    return render_template('edit.html', item=item)
+    return render_template('edit.html', form=form, item=item)
+
 
 @app.route('/delete/<int:id>', methods=('POST',))
 def delete(id):
@@ -70,7 +84,9 @@ def delete(id):
     conn.execute('DELETE FROM items WHERE id = ?', (id,))
     conn.commit()
     conn.close()
+    flash('Item deleted.', 'success')
     return redirect(url_for('index'))
+
 
 if __name__ == '__main__':
     app.run(debug=True)
