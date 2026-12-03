@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, TextAreaField, SubmitField
-from wtforms.validators import DataRequired, Length
+from wtforms.validators import DataRequired, Length, Optional
 
 
 class ItemForm(FlaskForm):
@@ -12,5 +12,10 @@ class ItemForm(FlaskForm):
     description = TextAreaField(
         'Description',
         validators=[Length(max=1000, message='Description must be 1000 characters or fewer.')],
+    )
+    category = StringField(
+        'Category',
+        validators=[Optional(),
+                    Length(max=50, message='Category must be 50 characters or fewer.')],
     )
     submit = SubmitField('Save Item')

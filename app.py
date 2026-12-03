@@ -1,7 +1,7 @@
 import os
 import sqlite3
 
-from flask import Flask, flash, redirect, render_template, url_for
+from flask import Flask, flash, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
 
 from forms import ItemForm
@@ -26,6 +26,13 @@ def init_db():
             description TEXT
         )
     ''')
+    existing = {row['name'] for row in conn.execute('PRAGMA table_info(items)').fetchall()}
+    if 'category' not in existing:
+        conn.execute('ALTER TABLE items ADD COLUMN category TEXT')
+    if 'created_at' not in existing:
+        conn.execute("ALTER TABLE items ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+    if 'updated_at' not in existing:
+        conn.execute("ALTER TABLE items ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
     conn.commit()
     conn.close()
 
@@ -35,10 +42,28 @@ init_db()
 
 @app.route('/')
 def index():
+    q = request.args.get('q', '', type=str).strip()
+    category = request.args.get('category', '', type=str).strip()
+
+    sql = 'SELECT * FROM items WHERE 1=1'
+    params = []
+    if q:
+        sql += ' AND (name LIKE ? OR description LIKE ?)'
+        like = f'%{q}%'
+        params.extend([like, like])
+    if category:
+        sql += ' AND category = ?'
+        params.append(category)
+    sql += ' ORDER BY id'
+
     conn = get_db_connection()
-    items = conn.execute('SELECT * FROM items').fetchall()
+    items = conn.execute(sql, params).fetchall()
+    categories = [row['category'] for row in conn.execute(
+        "SELECT DISTINCT category FROM items WHERE category IS NOT NULL AND category != '' ORDER BY category"
+    ).fetchall()]
     conn.close()
-    return render_template('index.html', items=items)
+    return render_template('index.html', items=items, categories=categories,
+                           q=q, selected_category=category)
 
 
 @app.route('/add', methods=('GET', 'POST'))
@@ -46,8 +71,10 @@ def add():
     form = ItemForm()
     if form.validate_on_submit():
         conn = get_db_connection()
-        conn.execute('INSERT INTO items (name, description) VALUES (?, ?)',
-                     (form.name.data, form.description.data))
+        conn.execute(
+            'INSERT INTO items (name, description, category) VALUES (?, ?, ?)',
+            (form.name.data, form.description.data, form.category.data or None),
+        )
         conn.commit()
         conn.close()
         flash('Item added successfully.', 'success')
@@ -65,10 +92,17 @@ def edit(id):
         flash('Item not found.', 'error')
         return redirect(url_for('index'))
 
-    form = ItemForm(data={'name': item['name'], 'description': item['description']})
+    form = ItemForm(data={
+        'name': item['name'],
+        'description': item['description'],
+        'category': item['category'],
+    })
     if form.validate_on_submit():
-        conn.execute('UPDATE items SET name = ?, description = ? WHERE id = ?',
-                     (form.name.data, form.description.data, id))
+        conn.execute(
+            'UPDATE items SET name = ?, description = ?, category = ?, '
+            'updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+            (form.name.data, form.description.data, form.category.data or None, id),
+        )
         conn.commit()
         conn.close()
         flash('Item updated successfully.', 'success')
