@@ -29,10 +29,14 @@ def init_db():
     existing = {row['name'] for row in conn.execute('PRAGMA table_info(items)').fetchall()}
     if 'category' not in existing:
         conn.execute('ALTER TABLE items ADD COLUMN category TEXT')
+    # SQLite's ALTER TABLE ADD COLUMN rejects non-constant defaults like
+    # CURRENT_TIMESTAMP, so add the column bare and backfill existing rows.
     if 'created_at' not in existing:
-        conn.execute("ALTER TABLE items ADD COLUMN created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+        conn.execute("ALTER TABLE items ADD COLUMN created_at TIMESTAMP")
+        conn.execute("UPDATE items SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL")
     if 'updated_at' not in existing:
-        conn.execute("ALTER TABLE items ADD COLUMN updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+        conn.execute("ALTER TABLE items ADD COLUMN updated_at TIMESTAMP")
+        conn.execute("UPDATE items SET updated_at = CURRENT_TIMESTAMP WHERE updated_at IS NULL")
     conn.commit()
     conn.close()
 
@@ -72,7 +76,8 @@ def add():
     if form.validate_on_submit():
         conn = get_db_connection()
         conn.execute(
-            'INSERT INTO items (name, description, category) VALUES (?, ?, ?)',
+            'INSERT INTO items (name, description, category, created_at, updated_at) '
+            'VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)',
             (form.name.data, form.description.data, form.category.data or None),
         )
         conn.commit()
