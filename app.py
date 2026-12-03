@@ -8,11 +8,12 @@ from forms import ItemForm
 
 app = Flask(__name__)
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
+app.config['DATABASE'] = os.environ.get('DATABASE', 'database.db')
 csrf = CSRFProtect(app)
 
 
 def get_db_connection():
-    conn = sqlite3.connect('database.db')
+    conn = sqlite3.connect(app.config['DATABASE'])
     conn.row_factory = sqlite3.Row
     return conn
 
