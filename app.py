@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import subprocess
+import sys
 
 from flask import Flask, flash, redirect, render_template, request, url_for
 from flask_wtf.csrf import CSRFProtect
@@ -126,6 +128,25 @@ def delete(id):
     conn.close()
     flash('Item deleted.', 'success')
     return redirect(url_for('index'))
+
+
+@app.route('/tests', methods=('GET', 'POST'))
+def tests():
+    result = None
+    if request.method == 'POST':
+        proc = subprocess.run(
+            [sys.executable, '-m', 'pytest', '-v', '--tb=short', '--color=no'],
+            capture_output=True,
+            text=True,
+            cwd=os.path.dirname(os.path.abspath(__file__)),
+            timeout=60,
+        )
+        result = {
+            'returncode': proc.returncode,
+            'passed': proc.returncode == 0,
+            'output': (proc.stdout or '') + (('\n' + proc.stderr) if proc.stderr else ''),
+        }
+    return render_template('tests.html', result=result)
 
 
 if __name__ == '__main__':
